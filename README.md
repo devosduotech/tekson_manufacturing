@@ -8,13 +8,17 @@
 
 Manufacturing Execution System (MES) for Teksons, built on ERPNext V15. Extends standard ERPNext Manufacturing with readiness evaluation, dependency validation, and automated workflow controls — without replacing ERPNext's inventory, costing, or backflush engine.
 
-**Status:** ✅ Released (`main` + `develop`) — UAT deployment pending
-**Version:** v15.1.41
+**Status:** Released on `main` and `develop`; double-start prevention confirmed on the testing environment. Production rollout pending.
+
+**Version:** [v15.1.41](https://github.com/devosduotech/tekson_manufacturing/releases/tag/v15.1.41)
+
+**Last Updated:** December 10, 2026
 
 **Workstation availability:** Only one Job Card can run on a workstation at a time,
 even if its production capacity is greater than one. Pause or complete the active
-card before starting or resuming another. See [v15.1.41 release notes](docs/V15.1.41_RELEASE_NOTES.md).
-**Last Updated:** October 29, 2026
+card before starting or resuming another. Multiple queued cards can still be
+assigned to the same workstation. See the [operator guide](docs/END_USER_MANUAL.md#67-workstation-already-occupied)
+and [release notes](docs/V15.1.41_RELEASE_NOTES.md).
 
 ---
 
@@ -44,10 +48,10 @@ Job Card is never pinned to one machine by the BOM:
   queue and is never a hard availability filter
 - **`last_used` is real production activity** (`actual_end_date`, or "now" while
   running) — not Job Card creation; cancelled and never-started cards do not count
-- **Excluded machines:** `Maintenance`, `Problem`, `Setup`. Status follows the
-  Job Card lifecycle: **starting a card sets its machine to `Production`** and
-  **completing it sets the machine back to `Off`**, so `Off`, `Idle` and
-  `Production` can all take new work. `Setup` means a **new machine being set
+- **Excluded machines:** `Maintenance`, `Problem`, `Setup`. ERPNext sets the
+  machine to `Production` when a card starts and updates the status as work
+  progresses. `Off`, `Idle` and
+  `Production` can all receive queued assignments. `Setup` means a **new machine being set
   up / commissioned**, `Problem` means a fault has been reported and
   `Maintenance` means the machine is under maintenance — those three are skipped
   until cleared.
@@ -65,7 +69,8 @@ Job Card is never pinned to one machine by the BOM:
 
 Set up: give every **Workstation** a `workstation_type`, `plant_floor` and
 `production_capacity`, and give every **BOM Operation** a `workstation_type`.
-Details: `docs/V15.1.40_RELEASE_NOTES.md`, `docs/END_USER_MANUAL.md` §6.6.
+Production capacity is an allocation input, not permission to run multiple
+cards at once. See [workstation allocation in the operator guide](docs/END_USER_MANUAL.md#66-automatic-workstation-allocation-v15140).
 
 ---
 
@@ -97,6 +102,11 @@ bench get-app https://github.com/devosduotech/tekson_manufacturing --branch main
 bench --site [site-name] install-app tekson_manufacturing
 bench --site [site-name] migrate
 ```
+
+**Upgrading to v15.1.41:** After pulling the release, run
+`bench --site <site> migrate` to install the workstation index, then run
+`bench restart` to load the new Python code. No asset rebuild is required
+for this release alone.
 
 ---
 

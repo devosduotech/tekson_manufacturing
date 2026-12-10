@@ -1,16 +1,18 @@
 # Tekson Manufacturing - Project Status
 
-## Current Version: v15.1.40 (main + develop)
+## Current Version: v15.1.41 (main + develop)
 
 ---
 
-## Current Status (October 29, 2026)
+## Current Status (December 10, 2026)
 
-- **v15.1.40 tagged `v15.1.40` and merged to `main`** (Test Server validated; UAT pull pending) — Job Card allocation now routes by **BOM Operation Workstation Type** and rotates across the eligible machines of that type instead of always picking the first. New shared `pick_workstation()` service with a `candidates` seam for future capacity planning; workload split into `active_load` (compared with `production_capacity`), `open_load` (queue, balanced before LRU) and `last_used` (real production activity, not Job Card creation). `Maintenance` / `Problem` / `Setup` machines are excluded. No doctype/field/permission changes: `git pull` + `bench restart` (no migrate/build). **Capacity planning must stay disabled** (`Manufacturing Settings → Disable Capacity Planning`) — ERPNext's scheduling pick runs before the Job Card hook and is respected. Verify with diagnostic section 7. Full review: `V15.1.40_REVIEW_SUMMARY.md`.
+- **[v15.1.41 published](https://github.com/devosduotech/tekson_manufacturing/releases/tag/v15.1.41)** — one active Job Card per workstation, enforced server-side on Start, Resume, and normal saves that activate or move a card. The testing environment confirmed that separate Job Cards cannot start simultaneously on the same machine. Production rollout remains pending.
+
+- **v15.1.40 introduced Workstation Type rotation** (validated on the Test Server). Assignment prefers machines below configured capacity, then balances queue depth and least-recently-used order. Machines in `Maintenance`, `Problem` or `Setup` are excluded. **Capacity planning must stay disabled** (`Manufacturing Settings → Disable Capacity Planning`) for app rotation to take effect; an ERPNext scheduling pick already made before the Job Card hook is respected. See diagnostic section 7 and `V15.1.40_REVIEW_SUMMARY.md`.
 - **v15.1.39 released** — UAT skip warnings now name the broken configuration link (`routing row … has no workstation / workstation type`, `no Workstation of type …`, `Workstation … has no plant floor`, `warehouse WIP-RP - TPL does not exist for plant floor RP`, `no Job Card WIP warehouse …`). Also adds a Job Card `workstation` → `plant_floor` fallback and accepts a unique `WIP-{floor}` naming variant instead of dropping the material. The planning fixes (v15.1.36–39) need no `bench migrate`, but this release also carries v15.1.35 role/permission JSON (Pick List report, BOM Bulk Creator, workspace) — sites upgrading from `v15.1.33` **must** run `bench migrate`: `git pull` + `bench --site <site> migrate` + `bench build --force` + `bench restart`
 - **v15.1.38** — case/whitespace-insensitive operation matching across BOM Item, BOM Operation row and Job Card (`normalize_operation`)
 - **v15.1.36 (MR qty fix) + v15.1.37 (operation-driven target WIP) released** — pushed to `develop`, `main`, and `bom-bulk-creator` as commit `971c005`
-- **UAT deployment pending for v15.1.40** — last observed running **v15.1.37/38** (Oct 27: operation skip warnings + `_comments` list error). Pull `main` + `bench --site tekson.site migrate` + `bench build --force` + restart. v15.1.40 itself has no schema/asset changes, but the jump from v15.1.37/38 carries v15.1.39 and the v15.1.35 permission JSON, so migrate + build are required; `--force` also clears the `_comments` stale-asset error
+- **Earlier UAT observation (Oct 27):** `v15.1.37/38` showed operation skip warnings and the `_comments` list error. See the rollout notes below if upgrading from that older deployment.
 - **User trial confirmed** the target-warehouse bug: a Job Card lookup miss (whitespace in the operation key) sent WO-2's materials to the first-operation WIP — fixed in v15.1.37
 - **UAT `Field not permitted in query: tabJob Card._comments`** — upstream Frappe security change (Sep 10, 2026 removed `_comments` from standard list fields) colliding with **stale frontend assets**; not a tekson_manufacturing issue. Fix: rebuild assets (`bench build --force`) + `bench clear-cache` + `bench restart`, then hard-refresh the browser
 - **Stock workspace `ImportError` (`_get_item_details` from `erpnext`)** — stale Python worker processes after an ERPNext-side update, *not* a tekson_manufacturing issue; resolved by server reboot
@@ -138,12 +140,12 @@ After Material Transfer to department WIP, Job Cards now auto-update:
 - `custom_material_available_for_operation` → 1
 
 ### 7. Job Card Workstation Allocation (v15.1.40)
-**Status: ✅ Complete — tagged `v15.1.40`, on `develop` + `main`; UAT deployment pending**
+**Status: ✅ Released in v15.1.40**
 
 - Allocation key is the BOM Operation **Workstation Type**, resolved to a group of interchangeable machines; the Job Card's copied `workstation_type` is the fallback
 - `pick_workstation()` is the single selection service; its `candidates` argument is the seam for the future capacity planner
 - Selection order: not at concurrent capacity → fewest queued Job Cards → least recently used → name
-- `active_load` (`Work In Progress` / `On Hold`) is compared with `production_capacity`; `open_load` (anything not `Completed` / `Cancelled`) is the queue and is never a hard availability filter
+- `active_load` (`Work In Progress` / `On Hold`) is compared with `production_capacity` for **assignment only**; `open_load` (anything not `Completed` / `Cancelled`) is the queue and is never a hard availability filter. Runtime occupancy is checked separately (section 8).
 - `last_used` comes from `actual_end_date` (or `NOW()` for a running card), not Job Card creation; queued-never-started and cancelled cards are ignored; never-used machines sort first
 - Only `Maintenance` / `Problem` / `Setup` are excluded; `Off` / `Idle` / `Production` stay eligible. Workstation status follows the Job Card lifecycle: **starting a Job Card sets its machine to `Production`**, **completing it sets the machine back to `Off`**. `Setup` = new machine setup / commissioning, `Problem` = reported fault, `Maintenance` = under maintenance — these block allocation until cleared
 - Pre-assigned and capacity-planner workstations are never replaced; `scheduled_time_logs` are never overridden
@@ -160,6 +162,15 @@ After Material Transfer to department WIP, Job Cards now auto-update:
 - `V15.1.40_REVIEW_SUMMARY.md` — full review (problem, rules, validation, limitations)
 
 **Validation (Test Server):** 134 Job Cards from a bulk concurrent submission of 91 Work Orders rotated evenly — Accurate Cutting 2/2/2/2 across 4, Corner Cutting 5/5/5, Helicoil & Tapping 5/4 across 2 with the third machine in `Maintenance`, Fin Forming 2/2/1/1 across 4 with the fifth in `Setup`. Both excluded machines received nothing. Consistency spot-check clean, no rotation warning, no capacity overflow, queue `failed=0`, no new MES errors.
+
+### 8. Job Card Workstation Availability (v15.1.41)
+
+**Status: ✅ Released; simultaneous starts verified on the testing environment**
+
+- Start and Resume reject an occupying Job Card on the same workstation, even with no employee allocation or with `production_capacity` above one. Normal saves that activate or move a card are also checked.
+- Open actual time logs count even if the Job Card status is inconsistent. A pause or completion frees the machine once the running logs are closed. Multiple queued assignments remain allowed.
+- The timer override delegates to ERPNext; a Workstation row lock and current locking reads serialize starts. No historical data is rewritten.
+- All 11 focused tests passed on the production and testing v15 version pairs in local isolated sites, and on a v16 test stack. The existing v15 full-suite import blocker remains; individually run modules matched the v15.1.40 baseline. See the [release notes](docs/V15.1.41_RELEASE_NOTES.md) for versions, coverage and limitations.
 
 ---
 
@@ -182,6 +193,7 @@ After Material Transfer to department WIP, Job Cards now auto-update:
 | v15.1.38 | Oct 27, 2026 | Case/whitespace-insensitive operation matching (UAT "could not be resolved" skips) |
 | v15.1.39 | Oct 27, 2026 | Skip warnings name the broken link; Job Card workstation fallback; tolerant WIP naming |
 | v15.1.40 | Oct 29, 2026 | Workstation Type rotation (LRU, capacity-aware, no scheduling override); routing diagnostics |
+| v15.1.41 | Dec 10, 2026 | Single active Job Card per workstation; transaction-safe Start/Resume and save validation |
 
 ---
 
@@ -238,8 +250,10 @@ Planned features:
 ### Dev / Test Server (karthic@teksons-development)
 ```bash
 cd ~/frappe-bench/apps/tekson_manufacturing
-git pull upstream develop
-cd ~/frappe-bench && sudo systemctl restart frappe-bench.target
+git pull --ff-only upstream develop
+cd ~/frappe-bench
+bench --site teksons.dev migrate
+sudo systemctl restart frappe-bench.target
 # configure once, then verify:
 # Manufacturing Settings -> Disable Capacity Planning = ticked
 bench --site teksons.dev execute tekson_manufacturing.scripts.diagnose_mes_performance.run \
@@ -250,14 +264,17 @@ bench --site teksons.dev execute tekson_manufacturing.scripts.diagnose_mes_perfo
 ```bash
 cd ~/cwd-bench/apps/tekson_manufacturing
 git fetch origin && git checkout main && git pull origin main
-cd ~/cwd-bench && bench --site tekson.site migrate && bench build --force && bench restart
+cd ~/cwd-bench && bench --site tekson.site migrate && bench restart
 bench --site tekson.site execute tekson_manufacturing.scripts.diagnose_mes_performance.run \
   --args '[{"assignment_hours": 24}]'
 ```
 
-v15.1.40 itself is Python-only, but UAT is still on v15.1.37/38, so this jump
-carries v15.1.39 and the v15.1.35 permission JSON — `bench migrate` and
-`bench build --force` are required. Keep capacity planning disabled.
+For v15.1.41, migration installs the Job Card workstation index and restart
+loads the new Python override. A pull and migration alone can leave the web
+process using the old module (`cannot import name 'validate_job_card_readiness'`).
+No asset rebuild is needed when upgrading from v15.1.40. If upgrading an older
+UAT installation affected by the stale `_comments` assets, run
+`bench build --force` before restarting. Keep capacity planning disabled.
 
 ### Local Development
 ```bash
@@ -315,3 +332,9 @@ git pull origin main
 - [x] Diagnostic section 7 clean: capacity planning disabled, no scheduled-log leakage, no capacity overflow
 - [x] Job Card save evaluates readiness for its own operation
 - [ ] UAT verification (pending)
+
+### Job Card Workstation Availability (v15.1.41)
+- [x] Testing environment: two Job Cards cannot start at the same time on one workstation
+- [x] Automated: Start, Pause, Resume, Complete, submission, and cancellation
+- [x] Automated with independent DB connections: simultaneous starts, duplicate starts, reassignment, and rollback
+- [ ] Full regression run on the configured UAT site before production rollout

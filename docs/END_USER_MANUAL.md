@@ -1,6 +1,6 @@
 # Tekson Manufacturing — User Guide
 
-**Version:** 1.1 (Draft) · **Date:** October 2026 · **Product:** Tekson Manufacturing Execution System (MES) · **Platform:** ERPNext v15
+**Version:** 1.1 (Draft) · **Updated:** December 2026 · **Product:** Tekson Manufacturing Execution System (MES) · **Platform:** ERPNext v15
 
 ---
 
@@ -328,15 +328,15 @@ The system checks material availability **per Job Card operation**:
 |--------|--------------|------------|
 | **Awaiting Material** | Materials not yet in WIP warehouse | Ask stores to transfer materials |
 | **Awaiting Previous Operation** | Previous operation must complete first | Wait for prior Job Card to complete |
-| **Ready to Start** | All conditions met — can begin work | Start the operation |
-| **Work In Progress** | Operation is running | Complete when done |
+| **Ready to Start** | Material and dependency checks passed; workstation availability is checked when you start | Click **Start** |
+| **Work In Progress** | Work has started; ERPNext v15 can still show this on a draft after its timer stops | Check the actual time logs if you need to confirm whether it is still running |
 | **Completed** | Operation finished | System auto-refreshes next Job Card |
 
 ### 6.2 Starting a Job Card
 
 1. Open the Job Card
 2. Verify the status shows **"Ready to Start"**
-3. Click **Start** or set status to "Work In Progress"
+3. Verify the assigned **Workstation**, then click **Start**. Use **Resume** if the card is paused.
 
 **If the system blocks you**, it will show one of these messages:
 
@@ -344,13 +344,14 @@ The system checks material availability **per Job Card operation**:
 |-------|-------|----------|
 | "Materials not available" | WIP warehouse doesn't have enough stock | Contact stores for material transfer |
 | "Previous operation not complete" | Dependency not met | Wait for previous Job Card to complete |
+| "Workstation Already Occupied" | Another Job Card is active on this workstation | Pause or complete the active card before starting or resuming this one |
 | "Job Card not linked to Work Order" | Configuration issue | Contact administrator |
 
 ### 6.3 Completing a Job Card
 
-1. Set the status to **"Completed"**
-2. Enter the completed quantity
-3. Submit
+1. Click **Complete** on the Job Card and enter the completed quantity when prompted.
+2. Verify the running time logs have an end time.
+3. Submit the Job Card when ready.
 
 **What happens automatically:**
 
@@ -363,7 +364,9 @@ The system checks material availability **per Job Card operation**:
 
 ### 6.4 Parallel Operations
 
-If multiple Job Cards share the same sequence number (parallel operations), they can run simultaneously. The system evaluates each one independently.
+If multiple Job Cards share the same sequence number, they can run in parallel
+on **different workstations**. They cannot run simultaneously on the same
+workstation, even if its Production Capacity is greater than one.
 
 ### 6.5 Job Card Custom Fields
 
@@ -388,8 +391,8 @@ eligible machine of that type.
 
 1. A machine already set on the Job Card is kept (manual or capacity-planner choice).
 2. Machines in `Setup` (new machine setup), `Problem` or `Maintenance` are skipped.
-3. Machines below their **Production Capacity** (number of Job Cards running at
-   the same time) are preferred.
+3. Machines below their configured **Production Capacity** are preferred for
+   assignment. This does not change the one-active-card limit.
 4. Among those, the machine with the **fewest open Job Cards**.
 5. Then the machine that has been **idle the longest**, measured from actual
    production end time — a machine that has never run work is used first.
@@ -400,26 +403,26 @@ type instead of putting everything on the first one.
 
 **What the workstation statuses mean**
 
-| Status | Meaning | New Job Card? |
+| Status | Meaning | Can receive a queued assignment? |
 |---|---|---|
-| `Off` | Machine is free — set **automatically when a Job Card on it completes** | ✅ Yes |
-| `Production` | Machine is running a Job Card — set **automatically when a Job Card on it starts** | ✅ Yes |
+| `Off` | Machine is not in production; not the same as out of service | ✅ Yes |
+| `Production` | ERPNext reports the machine in production | ✅ Yes |
 | `Idle` | Machine is available but not running work (manually set free state) | ✅ Yes |
 | `Setup` | **New machine setup** — being installed/commissioned, not yet in production | ❌ No |
 | `Problem` | A fault has been reported on the machine | ❌ No |
 | `Maintenance` | Machine is under maintenance | ❌ No |
 
-`Production` and `Off` are maintained by ERPNext itself as Job Cards start and
-complete — operators do not set them manually. `Setup`, `Problem` and
+`Production` and `Off` are maintained by ERPNext. The Start and Resume checks
+look at the Job Cards and their actual time logs, not just this status label.
+`Setup`, `Problem` and
 `Maintenance` are set by the administrator or maintenance team and must be
 cleared when the machine is usable again; until then it receives no new Job
-Cards. `Off` never means "out of service" here: it is simply the state a free
-machine returns to after its Job Card completes.
+Cards.
 
 **What must be configured**
 
-- Every **Workstation**: Workstation Type, Plant Floor, and Production Capacity
-  (leave at `1` unless the machine can genuinely run several Job Cards at once)
+- Every **Workstation**: Workstation Type, Plant Floor, and Production Capacity.
+  Changing capacity does not allow more than one active Job Card.
 - Every **BOM Operation** row: Workstation Type — this is the only routing key
   the allocation uses
 - `Manufacturing Settings → Disable Capacity Planning` must stay ticked;
@@ -438,8 +441,8 @@ Workstation Type and logs the blocked machine.
 - Existing Job Cards keep their machine — allocation is **not retroactive**. Set
   the machine manually if an existing card must move.
 - Under a race (two Work Orders submitted at the same moment) two cards can be
-  planned onto the same machine. Capacity is soft: the cards are still created
-  and the diagnostic reports the overflow.
+  planned onto the same machine. The cards are still created, but only one can
+  run there at a time.
 
 **Checking that rotation works**
 
@@ -454,6 +457,22 @@ It lists the eligible machines per type, excluded machines with their status,
 and the machines used by recently created Job Cards. If a type with several
 eligible machines shows all recent cards on one machine, rotation is not
 happening — check that capacity planning is disabled.
+
+### 6.7 Workstation Already Occupied
+
+The message names the workstation and the Job Card already running on it. If
+you have permission to read that card, its ID is a link.
+
+1. Open the active card or ask its operator to check it.
+2. When appropriate, use **Pause** to stop the timer temporarily or **Complete**
+   to finish the operation. The workstation is available once the running time
+   logs are closed; you do not need to submit the completed card just to free it.
+3. Go back to your card and click **Start** or **Resume**. The same rule applies
+   whether or not employees are selected.
+
+If you see a message that the Job Card or workstation is being updated, reload
+the card and retry. If you still cannot start and the active card is not
+accessible to you, give its ID to your supervisor or administrator.
 
 ---
 
@@ -501,7 +520,8 @@ Backend APIs are ready but no frontend page exists yet. Planned features:
 1. Check the **Start Status** field on the Job Card
 2. If "Awaiting Material" — check if materials are in the WIP warehouse
 3. If "Awaiting Previous Operation" — check if the previous Job Card is completed
-4. If "Ready to Start" but still blocked — contact system administrator
+4. If "Workstation Already Occupied" — follow [section 6.7](#67-workstation-already-occupied)
+5. If still blocked — give the exact message to the system administrator
 
 **Material Request has wrong quantities**
 
