@@ -514,23 +514,39 @@ def update_job_card_status(doc, method=None):
 
 def validate_job_card_start(doc, method=None):
     """
-    Block Job Card start if materials are not available
-    
+    Check workstation occupancy on activation/reassignment and keep the
+    dependency/material checks on the existing transition to Work In Progress.
+
     Business Rules:
     - JC-003: Job Card should not start if materials are not available
     - MR-014: Department WIP as Source of Truth
-    
-    Only runs on transition to "Work In Progress" (not on every save).
     """
+    from tekson_manufacturing.utils.workstation_availability import (
+        occupies_workstation,
+        validate_workstation_availability,
+    )
+
     old_doc = doc.get_doc_before_save()
-    
+    was_active = occupies_workstation(old_doc)
+    is_active = occupies_workstation(doc)
+    if is_active and (not was_active or old_doc.workstation != doc.workstation):
+        validate_workstation_availability(doc.workstation, doc.name)
+
+    if was_active and not is_active:
+        return  # Closing a timer is not a new start, even with a stale old status.
+
     # Only validate on transition to Work In Progress
     if not old_doc or old_doc.status == "Work In Progress":
         return
     
     if doc.status != "Work In Progress":
         return
-    
+
+    validate_job_card_readiness(doc)
+
+
+def validate_job_card_readiness(doc):
+    """Run the live dependency/material checks before activating an operation."""
     if doc.work_order:
         # Check dependency: previous operation must be completed
         from tekson_manufacturing.validation.dependency_engine import DependencyEngine

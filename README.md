@@ -9,7 +9,11 @@
 Manufacturing Execution System (MES) for Teksons, built on ERPNext V15. Extends standard ERPNext Manufacturing with readiness evaluation, dependency validation, and automated workflow controls — without replacing ERPNext's inventory, costing, or backflush engine.
 
 **Status:** ✅ Released (`main` + `develop`) — UAT deployment pending
-**Version:** v15.1.40
+**Version:** v15.1.41
+
+**Workstation availability:** Only one Job Card can run on a workstation at a time,
+even if its production capacity is greater than one. Pause or complete the active
+card before starting or resuming another. See [v15.1.41 release notes](docs/V15.1.41_RELEASE_NOTES.md).
 **Last Updated:** October 29, 2026
 
 ---

@@ -1,6 +1,5 @@
 import frappe
 from frappe import _
-from tekson_manufacturing.utils.job_card_utils import validate_job_card_start
 
 
 @frappe.whitelist()
@@ -15,8 +14,7 @@ def start_job_card(job_card_name):
     
     Returns: dict with success status
     
-    This method ensures material validation runs before allowing JC start,
-    bypassing hook registration issues.
+    The normal Job Card save runs workstation and material validation.
     """
     if not frappe.db.exists("Job Card", job_card_name):
         frappe.throw(_("Job Card {0} not found").format(job_card_name))
@@ -25,9 +23,6 @@ def start_job_card(job_card_name):
     
     # Change status first
     jc.status = "Work In Progress"
-    
-    # Validate material readiness (will throw if not ready)
-    validate_job_card_start(jc, method=None)
     
     # Save
     # Save — ignore_permissions acceptable: validation runs via hooks above

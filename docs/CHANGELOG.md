@@ -8,6 +8,17 @@
 
 ---
 
+## v15.1.41 — Single Active Job Card per Workstation
+
+- Enforce workstation availability server-side on Job Card Start, Resume, and
+  ordinary saves that activate or move an active draft card.
+- Detect unfinished actual time logs without requiring employee allocation;
+  ignore production capacity for this rule.
+- Serialize timer starts with a transaction-scoped Workstation lock and reject
+  stale or duplicate starts. No historical data is rewritten.
+- Run `bench --site <site> migrate` before serving the new code to install the
+  Job Card workstation index. See [release notes](V15.1.41_RELEASE_NOTES.md).
+
 ## Version 1.0.0 - Design Baseline
 
 **Date:** 2026-08-01  

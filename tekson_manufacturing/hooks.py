@@ -38,6 +38,18 @@ override_doctype_class = {
     "Production Plan": "tekson_manufacturing.overrides.production_plan.TeksonProductionPlan"
 }
 
+override_whitelisted_methods = {
+    "erpnext.manufacturing.doctype.job_card.job_card.make_time_log":
+        "tekson_manufacturing.overrides.job_card.make_time_log",
+}
+
+# Frappe v16 only; v15 Desk calls the whitelisted override above.
+extend_doctype_class = {
+    "Job Card": ["tekson_manufacturing.overrides.job_card.JobCardTimerMixin"],
+}
+
+after_install = "tekson_manufacturing.utils.workstation_availability.install_workstation_index"
+
 # Global JS - disabled as it was breaking PP UI
 # app_include_js = [
 #     "/assets/tekson_manufacturing/js/job_card_list.js",
@@ -301,4 +313,3 @@ report = [
 # ------------
 # List of apps whose translatable strings should be excluded from this app's translations.
 # ignore_translatable_strings_from = []
-

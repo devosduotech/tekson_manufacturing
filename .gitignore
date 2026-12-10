@@ -62,7 +62,8 @@ node_modules/
 npm-debug.log
 
 # Internal documentation (moved to private storage)
-docs/
+docs/*
+!docs/V15.1.41_RELEASE_NOTES.md
 UAT/
 SESSION_HANDOFF*
 PHASE1_COMPLETE.md
