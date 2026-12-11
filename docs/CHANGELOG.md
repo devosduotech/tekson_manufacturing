@@ -18,6 +18,10 @@
   locking prevents concurrent requests from taking the same last slot.
 - No new migration or asset rebuild is needed when upgrading from v15.1.41.
   Restart the bench after pulling the Python changes.
+- All 16 focused tests passed on both ERPNext/Frappe v15 stacks
+  (15.124.1/15.124.0 and 15.127.0/15.128.0) and on v16 (16.62.0/16.62.2).
+  The change was also confirmed in the testing environment before promotion
+  to `main`. Production was not updated.
 
 ## v15.1.41 — Single Active Job Card per Workstation
 

@@ -8,7 +8,7 @@
 
 Manufacturing Execution System (MES) for Teksons, built on ERPNext V15. Extends standard ERPNext Manufacturing with readiness evaluation, dependency validation, and automated workflow controls — without replacing ERPNext's inventory, costing, or backflush engine.
 
-**Status:** v15.1.42 on `develop` for testing; [v15.1.41](https://github.com/devosduotech/tekson_manufacturing/releases/tag/v15.1.41) remains the published release.
+**Status:** v15.1.42 validated in the testing environment and available on `main` and `develop`. Production has not been updated.
 
 **Version:** v15.1.42
 
@@ -101,10 +101,11 @@ bench --site [site-name] install-app tekson_manufacturing
 bench --site [site-name] migrate
 ```
 
-**Testing v15.1.42:** If v15.1.41 has already been migrated, pull `develop` and
-restart the bench; no new migration or asset rebuild is required. If upgrading
-from before v15.1.41, run `bench --site <site> migrate` before restarting to
-install the workstation index.
+**Upgrading to v15.1.42:** Pull the appropriate branch and run `bench restart`.
+No migration or asset rebuild is required if v15.1.41 was already migrated.
+If upgrading from before v15.1.41, run `bench --site <site> migrate` before
+restarting to install the workstation index. Review any **Job Capacity**
+values above `1` before rollout: those settings now permit parallel jobs.
 
 ---
 
