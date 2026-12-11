@@ -1,10 +1,10 @@
-"""Transaction-scoped single-card occupancy for MariaDB workstations."""
+"""Transaction-scoped Job Card capacity enforcement for MariaDB workstations."""
 
 from contextlib import contextmanager
 
 import frappe
 from frappe import _
-from frappe.utils import escape_html, get_datetime, get_link_to_form
+from frappe.utils import cint, escape_html, get_datetime, get_link_to_form
 
 WORKSTATION_INDEX = "tekson_job_card_workstation"
 
@@ -49,16 +49,21 @@ def _retry_on_lock_conflict():
 
 
 def lock_workstation(workstation):
+    """Lock the workstation and read its current Job Capacity."""
     if not workstation:
         return
     with _retry_on_lock_conflict():
-        exists = frappe.db.get_value("Workstation", workstation, "name", for_update=True, order_by=None)
-    if not exists:
+        current = frappe.db.get_value(
+            "Workstation", workstation, ["name", "production_capacity"],
+            as_dict=True, for_update=True, order_by=None,
+        )
+    if not current:
         frappe.throw(
             _("Workstation {0} no longer exists. Reload the Job Card and try again.").format(
                 escape_html(workstation)
             )
         )
+    return max(1, cint(current.production_capacity))
 
 
 def _retry_job_card():
@@ -84,11 +89,11 @@ def lock_timer_job_card(doc):
 
 
 def validate_workstation_availability(workstation, job_card=None):
-    """Lock the workstation, and reject another active draft on it."""
+    """Reject a new active draft when all of the workstation's slots are in use."""
     if not workstation:
         return
 
-    lock_workstation(workstation)
+    capacity = lock_workstation(workstation)
     # Frappe uses DATETIME (blank values are NULL). Exclude MariaDB zero dates
     # as well as employee allocation rows stored in the same child DocType.
     actual_log = """
@@ -115,11 +120,14 @@ def validate_workstation_availability(workstation, job_card=None):
                     FOR UPDATE NOWAIT
                 ))
               )
-            LIMIT 1 FOR UPDATE NOWAIT
+            LIMIT %(capacity)s FOR UPDATE NOWAIT
             """,
-            {"workstation": workstation, "job_card": job_card or ""},
+            {"workstation": workstation, "job_card": job_card or "", "capacity": capacity},
         )
-    if conflicts:
+    if len(conflicts) < capacity:
+        return
+
+    if capacity == 1:
         name = conflicts[0][0]
         card = escape_html(name)
         try:
@@ -137,3 +145,12 @@ def validate_workstation_availability(workstation, job_card=None):
             exc=WorkstationOccupiedError,
             title=_("Workstation Already Occupied"),
         )
+    frappe.throw(
+        _("Workstation {0} has no free Job Card slots (Job Capacity: {1}).").format(
+            escape_html(workstation), capacity
+        )
+        + "<br><br>"
+        + _("Please pause or complete a running Job Card before starting or resuming another on this workstation."),
+        exc=WorkstationOccupiedError,
+        title=_("Workstation Capacity Reached"),
+    )

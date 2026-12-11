@@ -1,10 +1,12 @@
 # Tekson Manufacturing - Project Status
 
-## Current Version: v15.1.41 (main + develop)
+## Current Version: v15.1.42 (develop); v15.1.41 (main)
 
 ---
 
-## Current Status (December 10, 2026)
+## Current Status (December 11, 2026)
+
+- **v15.1.42 ready for testing on `develop`** — Start, Resume, and saves that activate or move a Job Card now honor the Workstation's **Job Capacity**. An approved machine set to `2` can run two cards, while the default of `1` keeps the previous limit. No production rollout.
 
 - **[v15.1.41 published](https://github.com/devosduotech/tekson_manufacturing/releases/tag/v15.1.41)** — one active Job Card per workstation, enforced server-side on Start, Resume, and normal saves that activate or move a card. The testing environment confirmed that separate Job Cards cannot start simultaneously on the same machine. Production rollout remains pending.
 

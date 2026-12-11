@@ -8,6 +8,17 @@
 
 ---
 
+## v15.1.42 — Configurable Parallel Job Cards
+
+- Start, Resume, and saves that activate or move Job Cards now enforce the
+  Workstation's **Job Capacity** (`production_capacity`). Capacity `1` keeps
+  the previous behavior; higher values allow that many active Job Cards.
+- Each active Job Card uses one slot, regardless of how many time logs or
+  employees it has. Queued cards do not use slots. Existing transaction
+  locking prevents concurrent requests from taking the same last slot.
+- No new migration or asset rebuild is needed when upgrading from v15.1.41.
+  Restart the bench after pulling the Python changes.
+
 ## v15.1.41 — Single Active Job Card per Workstation
 
 - Enforce workstation availability server-side on Job Card Start, Resume, and

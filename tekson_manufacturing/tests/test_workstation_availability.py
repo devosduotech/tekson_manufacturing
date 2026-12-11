@@ -33,6 +33,7 @@ class TestWorkstationAvailability(IntegrationTestCase):
         prefix = f"ws-test-{uuid4().hex[:12]}"
         self.stations = [f"{prefix}-{i}" for i in (1, 2)]
         self.cards = [f"{prefix}-jc-{i}" for i in (1, 2, 3)]
+        self.extra_card = f"{prefix}-jc-4"
         self.work_order = f"{prefix}-wo"
         self.company = f"{prefix}-company"
         self.warehouse = f"{prefix}-warehouse"
@@ -52,9 +53,11 @@ class TestWorkstationAvailability(IntegrationTestCase):
             frappe.new_doc(dt).update({"name": name}).db_insert()
         for station in self.stations:
             frappe.new_doc("Workstation").update({
-                "name": station, "workstation_name": station, "production_capacity": 5, "status": "Off",
+                "name": station, "workstation_name": station, "production_capacity": 1, "status": "Off",
             }).db_insert()
-        for card, station in zip(self.cards, [self.stations[0], *self.stations], strict=True):
+        for card, station in zip(
+            [*self.cards, self.extra_card], [self.stations[0], *self.stations, self.stations[0]], strict=True
+        ):
             frappe.new_doc("Job Card").update({
                 "name": card, "workstation": station, "status": "Open",
                 "operation": self.operation, "company": self.company, "wip_warehouse": self.warehouse,
@@ -64,8 +67,9 @@ class TestWorkstationAvailability(IntegrationTestCase):
 
     def _clean(self):
         frappe.db.rollback()
-        frappe.db.delete("Job Card Time Log", {"parent": ["in", self.cards]})
-        frappe.db.delete("Job Card", {"name": ["in", self.cards]})
+        cards = [*self.cards, self.extra_card]
+        frappe.db.delete("Job Card Time Log", {"parent": ["in", cards]})
+        frappe.db.delete("Job Card", {"name": ["in", cards]})
         frappe.db.delete("Workstation", {"name": ["in", self.stations]})
         for dt, name in (
             ("Work Order", self.work_order), ("Operation", self.operation),
@@ -108,6 +112,11 @@ class TestWorkstationAvailability(IntegrationTestCase):
             self._timer(card, action, minutes)
         frappe.db.rollback()
 
+    def _set_capacity(self, capacity):
+        frappe.db.set_value("Workstation", self.stations[0], "production_capacity", capacity)
+        frappe.clear_document_cache("Workstation", self.stations[0])
+        frappe.db.commit()
+
     def test_start_pause_complete_resume_and_submit_cancel(self):
         a, b, c = self.cards
         self.assertEqual(frappe.override_whitelisted_method(CORE_METHOD),
@@ -131,6 +140,45 @@ class TestWorkstationAvailability(IntegrationTestCase):
         self.assertEqual(frappe.db.get_value("Job Card", b, "docstatus"), 2)
         self.assertEqual(len(self._running(a)), 1)
 
+    def test_capacity_two_allows_parallel_start_and_resume_after_slot_frees(self):
+        a, b, _ = self.cards
+        queued = self.extra_card
+        self._set_capacity(2)
+        self._timer(a)
+        self._timer(b, minutes=1)
+        frappe.db.commit()
+        self.assertTrue(self._running(a))
+        self.assertTrue(self._running(b))
+        with self.assertRaisesRegex(WorkstationOccupiedError, "Job Capacity: 2"):
+            self._timer(queued, minutes=1)
+        frappe.db.rollback()
+
+        self._timer(a, "On Hold", 2)
+        self._timer(queued, minutes=3)
+        frappe.db.commit()
+        self._blocked(a, "Resume Job", 4)
+        self._timer(queued, "Complete", 5)
+        self._timer(a, "Resume Job", 6)
+        self.assertTrue(self._running(a))
+        self.assertTrue(self._running(b))
+
+    def test_capacity_counts_cards_not_open_time_logs(self):
+        a, b, _ = self.cards
+        self._set_capacity(2)
+        self._log(a)
+        self._log(a)
+        validate_workstation_availability(self.stations[0], b)
+        self._log(b)
+        with self.assertRaises(WorkstationOccupiedError):
+            validate_workstation_availability(self.stations[0], self.extra_card)
+
+    def test_zero_capacity_falls_back_to_one(self):
+        a, b, _ = self.cards
+        self._set_capacity(0)
+        self._timer(a)
+        frappe.db.commit()
+        self._blocked(b)
+
     def test_status_and_actual_log_filters(self):
         a, b, _ = self.cards
         self._log(a, "employee", with_start=False)
@@ -151,7 +199,9 @@ class TestWorkstationAvailability(IntegrationTestCase):
 
     def test_document_save_blocks_new_occupancy_and_reassignment(self):
         a, b, c = self.cards
-        self._timer(a)
+        # A draft in progress without logs occupies a slot in Tekson even
+        # though ERPNext's time-log overlap check has no interval to reject.
+        frappe.db.set_value("Job Card", a, "status", "Work In Progress")
         self._timer(c)
         frappe.db.commit()
         doc = frappe.get_doc("Job Card", b)
@@ -159,6 +209,22 @@ class TestWorkstationAvailability(IntegrationTestCase):
         with self.assertRaises(WorkstationOccupiedError):
             doc.save()
         frappe.db.rollback()
+        doc = frappe.get_doc("Job Card", c)
+        doc.workstation = self.stations[0]
+        with self.assertRaises(WorkstationOccupiedError):
+            doc.save()
+
+    def test_document_save_can_fill_second_slot_but_not_exceed_it(self):
+        a, b, c = self.cards
+        self._set_capacity(2)
+        frappe.db.set_value("Job Card", a, "status", "Work In Progress")
+        self._timer(c)
+        frappe.db.commit()
+        doc = frappe.get_doc("Job Card", b)
+        doc.append("time_logs", {"from_time": self.start})
+        doc.save()
+        frappe.db.commit()
+        self.assertTrue(self._running(b))
         doc = frappe.get_doc("Job Card", c)
         doc.workstation = self.stations[0]
         with self.assertRaises(WorkstationOccupiedError):
@@ -286,6 +352,19 @@ class TestWorkstationAvailability(IntegrationTestCase):
         self.assertEqual(len(self._running(a)), 1)
         self.assertFalse(self._running(b))
         self._blocked(b)  # On a fresh snapshot, show the occupancy message.
+
+    def test_concurrent_starts_cannot_claim_the_same_last_slot(self):
+        a, b, _ = self.cards
+        self._set_capacity(2)
+        self._timer(a)
+        frappe.db.commit()
+        snapshot = frappe.db.sql("SHOW VARIABLES LIKE 'innodb_snapshot_isolation'")
+        expected = "stale" if snapshot and snapshot[0][1] == "ON" else "occupied"
+        self.assertEqual(self._race(b, self.extra_card, inconsistent_status=True), ("started", expected))
+        self.assertTrue(self._running(a))
+        self.assertTrue(self._running(b))
+        self.assertFalse(self._running(self.extra_card))
+        self._blocked(self.extra_card)
 
     def test_duplicate_start_does_not_append_a_second_log(self):
         a = self.cards[0]

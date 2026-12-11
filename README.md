@@ -8,17 +8,15 @@
 
 Manufacturing Execution System (MES) for Teksons, built on ERPNext V15. Extends standard ERPNext Manufacturing with readiness evaluation, dependency validation, and automated workflow controls — without replacing ERPNext's inventory, costing, or backflush engine.
 
-**Status:** Released on `main` and `develop`; double-start prevention confirmed on the testing environment. Production rollout pending.
+**Status:** v15.1.42 on `develop` for testing; [v15.1.41](https://github.com/devosduotech/tekson_manufacturing/releases/tag/v15.1.41) remains the published release.
 
-**Version:** [v15.1.41](https://github.com/devosduotech/tekson_manufacturing/releases/tag/v15.1.41)
+**Version:** v15.1.42
 
-**Last Updated:** December 10, 2026
+**Last Updated:** December 11, 2026
 
-**Workstation availability:** Only one Job Card can run on a workstation at a time,
-even if its production capacity is greater than one. Pause or complete the active
-card before starting or resuming another. Multiple queued cards can still be
-assigned to the same workstation. See the [operator guide](docs/END_USER_MANUAL.md#67-workstation-already-occupied)
-and [release notes](docs/V15.1.41_RELEASE_NOTES.md).
+**Workstation availability:** Set **Job Capacity** on the Workstation to control
+how many Job Cards can run at once. The default of `1` keeps the one-card limit.
+Queued cards do not use a slot. See the [operator guide](docs/END_USER_MANUAL.md#67-workstation-capacity).
 
 ---
 
@@ -69,8 +67,8 @@ Job Card is never pinned to one machine by the BOM:
 
 Set up: give every **Workstation** a `workstation_type`, `plant_floor` and
 `production_capacity`, and give every **BOM Operation** a `workstation_type`.
-Production capacity is an allocation input, not permission to run multiple
-cards at once. See [workstation allocation in the operator guide](docs/END_USER_MANUAL.md#66-automatic-workstation-allocation-v15140).
+Job Capacity (`production_capacity`) is used for assignment and, as of
+v15.1.42, is the limit for active Job Cards. See [workstation allocation in the operator guide](docs/END_USER_MANUAL.md#66-automatic-workstation-allocation-v15140).
 
 ---
 
@@ -103,10 +101,10 @@ bench --site [site-name] install-app tekson_manufacturing
 bench --site [site-name] migrate
 ```
 
-**Upgrading to v15.1.41:** After pulling the release, run
-`bench --site <site> migrate` to install the workstation index, then run
-`bench restart` to load the new Python code. No asset rebuild is required
-for this release alone.
+**Testing v15.1.42:** If v15.1.41 has already been migrated, pull `develop` and
+restart the bench; no new migration or asset rebuild is required. If upgrading
+from before v15.1.41, run `bench --site <site> migrate` before restarting to
+install the workstation index.
 
 ---
 
